@@ -1,0 +1,38 @@
+{
+  "name": "transaction",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "start": "nest start",
+    "start:dev": "nest start --watch",
+    "start:prod": "node dist/main.js",
+    "test:e2e": "node --test test/transaction.e2e.cjs",
+    "migration:run": "typeorm migration:run -d dist/config/orm.datasource.js",
+    "migration:show": "typeorm migration:show -d dist/config/orm.datasource.js",
+    "migration:revert": "typeorm migration:revert -d dist/config/orm.datasource.js",
+    "migration:generate": "typeorm migration:generate -d dist/config/orm.datasource.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.0.1",
+    "@nestjs/config": "^12.1.1",
+    "@nestjs/core": "^12.0.1",
+    "@nestjs/microservices": "^12.7.3",
+    "@nestjs/platform-express": "^12.0.1",
+    "@nestjs/swagger": "^12.1.3",
+    "@nestjs/typeorm": "^12.0.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "ioredis": "^6.2.0",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "typeorm": "^1.1.4"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.0.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^6.0.2"
+  }
+}
