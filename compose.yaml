@@ -1,0 +1,27 @@
+name: transaction-lab4
+services:
+  transaction:
+    image: transaction:lab4
+    build: .
+    env_file: .env
+    environment:
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: "9002"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      KAFKA_CLIENT_BROKERS: kafka:9092
+    ports:
+      - "127.0.0.1:9002:9002"
+    networks:
+      - labs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9002/api/transaction/docs-json').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+
+networks:
+  labs:
+    external: true
+    name: nestjs-labs_default

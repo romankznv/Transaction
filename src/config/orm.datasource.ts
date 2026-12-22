@@ -1,8 +1,9 @@
 import 'reflect-metadata';
+import { existsSync } from 'node:fs';
 import { DataSource, type DataSourceOptions } from 'typeorm';
 import { TransactionEntity } from '../module/transaction/transaction.entity';
 
-process.loadEnvFile();
+if (existsSync('.env')) process.loadEnvFile();
 if (process.env.DB_DATABASE !== 'transaction-db')
   throw new Error('Проверь DB_DATABASE для Transaction');
 export const options: DataSourceOptions = {
