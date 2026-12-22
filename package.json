@@ -11,7 +11,9 @@
     "migration:run": "typeorm migration:run -d dist/config/orm.datasource.js",
     "migration:show": "typeorm migration:show -d dist/config/orm.datasource.js",
     "migration:revert": "typeorm migration:revert -d dist/config/orm.datasource.js",
-    "migration:generate": "typeorm migration:generate -d dist/config/orm.datasource.js"
+    "migration:generate": "typeorm migration:generate -d dist/config/orm.datasource.js",
+    "lint": "oxlint --deny-warnings src scripts test",
+    "test": "node --test test/transaction.unit.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
@@ -33,6 +35,7 @@
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
     "@types/node": "^24.0.0",
+    "oxlint": "1.98.0",
     "typescript": "^6.0.2"
   }
 }
