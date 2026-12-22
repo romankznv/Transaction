@@ -1,0 +1,222 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: account
+spec:
+  selector:
+    app: account
+  ports:
+    - name: main
+      port: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: account
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: account
+  template:
+    metadata:
+      labels:
+        app: account
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: account
+          image: romankznv/account:lab4
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DB_HOST
+              value: postgres
+            - name: DB_PORT
+              value: '5432'
+            - name: DB_USERNAME
+              value: postgres
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lab4-env
+                  key: PG_PASS
+            - name: DB_MIGRATIONS_TABLE_NAME
+              value: database_migrations
+            - name: DB_MIGRATIONS_RUN
+              value: 'false'
+            - name: DB_ENTITIES
+              value: dist/**/*.entity.js
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: '6379'
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lab4-env
+                  key: CACHE_PASS
+            - name: DB_DATABASE
+              value: account-db
+            - name: HTTP_PREFIX
+              value: /api/account
+            - name: HTTP_VERSION
+              value: '1'
+            - name: SERVICE_NAME
+              value: account
+            - name: KAFKA_CLIENT_BROKERS
+              value: kafka:9092
+            - name: KAFKA_CLIENT_ID
+              value: account
+            - name: KAFKA_CONSUMER_GROUP_ID
+              value: account-consumer
+          ports:
+            - containerPort: 9000
+          readinessProbe:
+            periodSeconds: 5
+            timeoutSeconds: 3
+            httpGet:
+              path: /api/account/docs-json
+              port: 9000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth
+spec:
+  selector:
+    app: auth
+  ports:
+    - name: main
+      port: 9001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: auth
+  template:
+    metadata:
+      labels:
+        app: auth
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: auth
+          image: romankznv/auth:lab4
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: '6379'
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lab4-env
+                  key: CACHE_PASS
+            - name: HTTP_PREFIX
+              value: /api/auth
+            - name: ACCOUNT_URL
+              value: http://account:9000/api/account
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: lab4-env
+                  key: ACCESS_KEY
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: lab4-env
+                  key: REFRESH_KEY
+            - name: JWT_ACCESS_SECONDS
+              value: '3600'
+            - name: JWT_REFRESH_SECONDS
+              value: '86400'
+          ports:
+            - containerPort: 9001
+          readinessProbe:
+            periodSeconds: 5
+            timeoutSeconds: 3
+            httpGet:
+              path: /api/auth/docs-json
+              port: 9001
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: transaction
+spec:
+  selector:
+    app: transaction
+  ports:
+    - name: main
+      port: 9002
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transaction
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: transaction
+  template:
+    metadata:
+      labels:
+        app: transaction
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: transaction
+          image: romankznv/transaction:lab4
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: DB_HOST
+              value: postgres
+            - name: DB_PORT
+              value: '5432'
+            - name: DB_USERNAME
+              value: postgres
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: lab4-env
+                  key: PG_PASS
+            - name: DB_MIGRATIONS_TABLE_NAME
+              value: database_migrations
+            - name: DB_MIGRATIONS_RUN
+              value: 'false'
+            - name: DB_ENTITIES
+              value: dist/**/*.entity.js
+            - name: DB_DATABASE
+              value: transaction-db
+            - name: HTTP_PREFIX
+              value: /api/transaction
+            - name: KAFKA_CLIENT_BROKERS
+              value: kafka:9092
+            - name: KAFKA_CLIENT_ID
+              value: transaction
+            - name: KAFKA_CONSUMER_GROUP_ID
+              value: transaction-consumer
+          ports:
+            - containerPort: 9002
+          readinessProbe:
+            periodSeconds: 5
+            timeoutSeconds: 3
+            httpGet:
+              path: /api/transaction/docs-json
+              port: 9002

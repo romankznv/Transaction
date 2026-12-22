@@ -1,0 +1,28 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: check
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: check
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: check
+          image: romankznv/transaction:lab4
+          imagePullPolicy: IfNotPresent
+          args:
+            - node
+            - /checks/check.cjs
+          volumeMounts:
+            - name: check
+              mountPath: /checks
+      volumes:
+        - name: check
+          configMap:
+            name: check-script
+      restartPolicy: Never
