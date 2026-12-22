@@ -1,0 +1,161 @@
+name: lab4-demo
+
+x-db: &db
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USERNAME: postgres
+  DB_PASSWORD: ${PG_PASS:?Run setup first}
+  DB_MIGRATIONS_TABLE_NAME: database_migrations
+  DB_MIGRATIONS_RUN: "false"
+  DB_ENTITIES: dist/**/*.entity.js
+
+x-cache: &cache
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: ${CACHE_PASS:?Run setup first}
+
+x-health: &health
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+process.env.HTTP_PORT+process.env.HTTP_PREFIX+'/docs-json').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  interval: 10s
+  timeout: 5s
+  start_period: 60s
+  retries: 5
+
+services:
+  check:
+    profiles: [test]
+    image: romankznv/transaction:${LAB_TAG}
+    volumes:
+      - ./check.cjs:/app/check.cjs:ro
+    command: ["node", "check.cjs"]
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: account-db
+      POSTGRES_PASSWORD: ${PG_PASS}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "transaction-db"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDISCLI_AUTH: ${CACHE_PASS}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    volumes:
+      - broker:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 20s
+      start_period: 60s
+      timeout: 15s
+      retries: 5
+
+  topics:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka: {condition: service_healthy}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for topic in TransactionSaved BalanceChanged; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --partitions 1 --replication-factor 1 --topic "$$topic"
+        done
+
+  account-migration:
+    image: romankznv/account:${LAB_TAG:?Run setup first}
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      <<: *db
+      DB_DATABASE: account-db
+    command: ["npm", "run", "migration:run"]
+
+  transaction-migration:
+    image: romankznv/transaction:${LAB_TAG}
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      <<: *db
+      DB_DATABASE: transaction-db
+    command: ["npm", "run", "migration:run"]
+
+  account:
+    image: romankznv/account:${LAB_TAG}
+    ports: ["127.0.0.1:19100:9000"]
+    healthcheck: *health
+    depends_on:
+      account-migration: {condition: service_completed_successfully}
+      topics: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    environment:
+      <<: [*db, *cache]
+      DB_DATABASE: account-db
+      HTTP_PREFIX: /api/account
+      HTTP_VERSION: "1"
+      SERVICE_NAME: account
+      KAFKA_CLIENT_BROKERS: kafka:9092
+      KAFKA_CLIENT_ID: account
+      KAFKA_CONSUMER_GROUP_ID: account-consumer
+
+  auth:
+    image: romankznv/auth:${LAB_TAG}
+    ports: ["127.0.0.1:19101:9001"]
+    healthcheck: *health
+    depends_on:
+      account: {condition: service_healthy}
+    environment:
+      <<: *cache
+      HTTP_PREFIX: /api/auth
+      ACCOUNT_URL: http://account:9000/api/account
+      JWT_ACCESS_SECRET: ${ACCESS_KEY:?Run setup first}
+      JWT_REFRESH_SECRET: ${REFRESH_KEY:?Run setup first}
+      JWT_ACCESS_SECONDS: "3600"
+      JWT_REFRESH_SECONDS: "86400"
+
+  transaction:
+    image: romankznv/transaction:${LAB_TAG}
+    ports: ["127.0.0.1:19102:9002"]
+    healthcheck: *health
+    depends_on:
+      transaction-migration: {condition: service_completed_successfully}
+      topics: {condition: service_completed_successfully}
+      account: {condition: service_healthy}
+    environment:
+      <<: *db
+      DB_DATABASE: transaction-db
+      HTTP_PREFIX: /api/transaction
+      KAFKA_CLIENT_BROKERS: kafka:9092
+      KAFKA_CLIENT_ID: transaction
+      KAFKA_CONSUMER_GROUP_ID: transaction-consumer
+
+volumes:
+  pg:
+  broker:

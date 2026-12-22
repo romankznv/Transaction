@@ -1,0 +1,9 @@
+name: lab4-demo
+services:
+  setup:
+    image: node:24-bookworm-slim
+    network_mode: none
+    working_dir: /setup
+    volumes:
+      - .:/setup
+    command: ["node", "setup.cjs"]

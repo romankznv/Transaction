@@ -11,7 +11,10 @@ import { TransactionController } from './module/transaction/transaction.controll
 
 @Module({
   imports: [
-    TypeOrmModule.forRoot({ ...options, migrationsRun: true }),
+    TypeOrmModule.forRoot({
+      ...options,
+      migrationsRun: process.env.DB_MIGRATIONS_RUN !== 'false',
+    }),
     TypeOrmModule.forFeature([TransactionEntity]),
   ],
   controllers: [TransactionController],
